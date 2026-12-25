@@ -1,56 +1,69 @@
-import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import 'react-native-reanimated';
 
-import { useColorScheme } from '@/components/useColorScheme';
+import { CommunityStoreProvider, useCommunityStore } from '../components/CommunityStore';
+import { Button, LoadingScreen, palette } from '../components/communityUi';
+
+void SplashScreen.preventAutoHideAsync();
 
 export {
-  // Catch any errors thrown by the Layout component.
   ErrorBoundary,
 } from 'expo-router';
 
-export const unstable_settings = {
-  // Ensure that reloading on `/modal` keeps a back button present.
-  anchor: '(tabs)',
-};
-
-// Prevent the splash screen from auto-hiding before asset loading is complete.
-SplashScreen.preventAutoHideAsync();
-
-export default function RootLayout() {
-  const [loaded, error] = useFonts({
-    SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-  });
-
-  // Expo Router uses Error Boundaries to catch errors in the navigation tree.
-  useEffect(() => {
-    if (error) throw error;
-  }, [error]);
+function AppNavigation() {
+  const { ready, errorMessage, clearError, retryLoad } = useCommunityStore();
 
   useEffect(() => {
-    if (loaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [loaded]);
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
 
-  if (!loaded) {
-    return null;
+  if (!ready) return <LoadingScreen />;
+  if (errorMessage?.startsWith('Could not load saved')) {
+    return (
+      <View style={styles.storageError}>
+        <Text style={styles.errorTitle}>Your saved kitchen data could not be loaded</Text>
+        <Text style={styles.errorBody}>{errorMessage}</Text>
+        <Button title="Try again" icon="refresh" onPress={retryLoad} />
+      </View>
+    );
   }
 
-  return <RootLayoutNav />;
-}
-
-function RootLayoutNav() {
-  const colorScheme = useColorScheme();
-
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
+    <>
+      <StatusBar style="dark" />
+      <Stack screenOptions={{ contentStyle: { backgroundColor: palette.cream } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+        <Stack.Screen
+          name="registration"
+          options={{ presentation: 'modal', headerShown: false }}
+        />
+        <Stack.Screen name="+not-found" options={{ title: 'Not found' }} />
       </Stack>
-    </ThemeProvider>
+      {errorMessage ? (
+        <View accessibilityLiveRegion="polite" style={styles.inlineError}>
+          <Text onPress={clearError} style={styles.inlineErrorText}>{errorMessage}  ×</Text>
+        </View>
+      ) : null}
+    </>
   );
 }
+
+export default function RootLayout() {
+  return (
+    <CommunityStoreProvider>
+      <AppNavigation />
+    </CommunityStoreProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  storageError: { flex: 1, backgroundColor: palette.cream, justifyContent: 'center', padding: 28, gap: 14 },
+  errorTitle: { color: palette.ink, fontWeight: '800', fontSize: 22, lineHeight: 28 },
+  errorBody: { color: palette.muted, fontSize: 14, lineHeight: 21, marginBottom: 8 },
+  inlineError: { position: 'absolute', bottom: 10, left: 16, right: 16, padding: 12, borderRadius: 12, backgroundColor: '#FFF0EE' },
+  inlineErrorText: { color: palette.red, fontSize: 12, fontWeight: '600' },
+});
